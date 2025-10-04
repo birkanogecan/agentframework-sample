@@ -1,6 +1,6 @@
 @AgentFramework.Sample.API_HostAddress = http://localhost:5239
 
-GET {{AgentFramework.Sample.API_HostAddress}}/weatherforecast/
+GET {{AgentFramework.Sample.API_HostAddress}}/story/
 Accept: application/json
 
 ###

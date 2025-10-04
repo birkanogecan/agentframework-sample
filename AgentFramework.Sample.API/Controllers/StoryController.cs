@@ -11,15 +11,11 @@ namespace AgentFramework.Sample.API.Controllers
 {
     [ApiController]
     [Route("[controller]")]
-    public class WeatherForecastController : ControllerBase
+    public class StoryController : ControllerBase
     {
-        private static readonly string[] Summaries =
-        [
-            "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-        ];
-
-        [HttpGet(Name = "GetWeatherForecast")]
-        public async Task<IEnumerable<WeatherForecast>> GetAsync()
+       
+        [HttpGet(Name = "GetStory")]
+        public async Task<string> GetAsync()
         {
             IChatClient chatClient = new OllamaChatClient(new Uri("http://localhost:11434/"));
 
@@ -51,13 +47,7 @@ namespace AgentFramework.Sample.API.Controllers
 
             AgentRunResponse response = await writer.RunAsync("Write a short story about a haunted house.");
 
-            return Enumerable.Range(1, 5).Select(index => new WeatherForecast
-            {
-                Date = DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-                TemperatureC = Random.Shared.Next(-20, 55),
-                Summary = Summaries[Random.Shared.Next(Summaries.Length)]
-            })
-            .ToArray();
+            return response.AsChatResponse().Text;
         }
 
 
