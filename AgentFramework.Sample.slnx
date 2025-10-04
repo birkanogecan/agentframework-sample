@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="AgentFramework.Sample.API/AgentFramework.Sample.API.csproj" />
+  <Project Path="AgentFramework.Sample.AppHost/AgentFramework.Sample.AppHost.csproj" />
+  <Project Path="AgentFramework.Sample.ServiceDefaults/AgentFramework.Sample.ServiceDefaults.csproj" />
+</Solution>
