@@ -1,4 +1,4 @@
-using Microsoft.Agents.AI;
+﻿using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Workflows;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Mvc;
@@ -11,10 +11,10 @@ namespace AgentFramework.Sample.API.Controllers
 {
     [ApiController]
     [Route("[controller]")]
-    public class StoryController : ControllerBase
+    public class AgentController : ControllerBase
     {
-       
-        [HttpGet(Name = "GetStory")]
+
+        [HttpGet(Name = "StartAgent")]
         public async Task<string> GetAsync()
         {
             IChatClient chatClient = new OllamaChatClient(new Uri("http://localhost:11434/"));
@@ -22,32 +22,48 @@ namespace AgentFramework.Sample.API.Controllers
             AIAgent writer = new ChatClientAgent(chatClient, new ChatClientAgentOptions
             {
                 Name = "Writer",
-                Instructions = "Write stories that are engaging and creative.",
+                Instructions = "Matematik sorusu üret",
                 ChatOptions = new ChatOptions
                 {
                     Tools = [
-                AIFunctionFactory.Create(GetAuthor),
-                AIFunctionFactory.Create(FormatStory)   
+                AIFunctionFactory.Create(GetLevelOfQuestion)
             ],
                     ModelId = "gpt-oss:20b"
                 }
             });
 
-            AIAgent editor = new ChatClientAgent(chatClient, new ChatClientAgentOptions
+            AIAgent resolver = new ChatClientAgent(chatClient, new ChatClientAgentOptions
             {
-                Name = "Editor",
-                Instructions = "Make the story more engaging, fix grammar, and enhance the plot.",
+                Name = "Resolver",
+                Instructions = "Üretilen matematik sorusunun seviyesine göre vereceğin cevabın ne kadar detaylı olacağını tespit et, sonra cevap ver.",
+                ChatOptions = new ChatOptions
+                {
+                    Tools = [
+                AIFunctionFactory.Create(GetTypeOfAnswer)
+            ],
+                    ModelId = "gpt-oss:20b"
+
+                }
+            });
+
+            AIAgent formatter = new ChatClientAgent(chatClient, new ChatClientAgentOptions
+            {
+                Name = "Formatter",
+                Instructions = "Üretilen soru ve cevabı json formatına dönüştür. yalnızca json yanıtı dön",
                 ChatOptions = new ChatOptions
                 {
                     ModelId = "gpt-oss:20b"
                 }
             });
 
-            Workflow workflow = AgentWorkflowBuilder.BuildSequential(writer, editor);
+            Workflow workflow = AgentWorkflowBuilder.BuildSequential(writer, resolver, formatter);
 
-            AgentRunResponse response = await writer.RunAsync("Write a short story about a haunted house.");
+            var workflowAsAgent = await workflow.AsAgentAsync();
+            var response = await workflowAsAgent.RunAsync();
 
-            return response.AsChatResponse().Text;
+            string text = response.AsChatResponse().Messages.Last().Text;
+
+            return text;
         }
 
 
