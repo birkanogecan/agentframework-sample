@@ -4,3 +4,5 @@ GET {{AgentFramework.Sample.API_HostAddress}}/agent/
 Accept: application/json
 
 ###
+GET {{AgentFramework.Sample.API_HostAddress}}/CustomAgentWorkflow/
+Accept: application/json
