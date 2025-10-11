@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.AI;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using static AgentFramework.Sample.API.Controllers.CustomAgentWorkflowController;
 
 namespace AgentFramework.Sample.API.Controllers
 {
@@ -13,44 +14,46 @@ namespace AgentFramework.Sample.API.Controllers
     public class CustomAgentWorkflowController : Controller
     {
         [HttpGet(Name = "StartWorkflow")]
-        public async Task<string> GetAsycn()
+        public async void GetAsycn()
         {
             IChatClient chatClient = new OllamaChatClient(new Uri("http://localhost:11434/"));
 
-            // Create the executors
             var sloganWriter = new SloganWriterExecutor("SloganWriter", chatClient);
             var feedbackProvider = new FeedbackExecutor("FeedbackProvider", chatClient);
 
-            // Build the workflow by adding executors and connecting them
             var workflow = new WorkflowBuilder(sloganWriter)
                 .AddEdge(sloganWriter, feedbackProvider)//slogan ve feedbacki birbirine bağlar. slogan return ettıgı sonucu feedbacke gönderır.
                 .AddEdge(feedbackProvider, sloganWriter)//feedback return ettıgı sonucu tekrar slogana gönderır. feedbackte minimum ratinge ulaşana kadar döngü devam eder.
                 .WithOutputFrom(feedbackProvider)//workflowu bitirecek executoru belirler. yieldoutput methodu ile bitirir.
                 .Build();
 
-            // Execute the workflow
             var run = await InProcessExecution.RunAsync(workflow, "Create a slogan for a new electric SUV that is affordable and fun to drive.");
-            
-            
-            //var wf = await workflow.AsAgentAsync();
-            //var  result = await wf.RunAsync("Create a slogan for a new electric SUV that is affordable and fun to drive.");
 
-            return "";
+            foreach (var output in run.OutgoingEvents)
+            {
+                switch (output)
+                {
+                    case WorkflowOutputEvent outputEvent:
+                        Console.WriteLine($"Workflow completed with output: {outputEvent.Data}");
+                        break;
+                    case ExecutorInvokedEvent invokedEvent:
+                        if (output.Data is SloganResult sloganResult)
+                            Console.WriteLine($"Executor {invokedEvent.ExecutorId} invoked. With data: {sloganResult.Slogan}");
+                        if (output.Data is FeedbackResult feedbackResult)
+                            Console.WriteLine($"Executor {invokedEvent.ExecutorId} invoked. With data: Rating: {feedbackResult.Rating}, Comments: {feedbackResult.Comments}, Actions: {feedbackResult.Actions}");
+                        break;
+                    default:
+                        break;
+                }
+            }
         }
 
-        /// <summary>
-        /// A class representing the output of the slogan writer agent.
-        /// </summary>
         public sealed class SloganResult
         {
-
             [JsonPropertyName("slogan")]
             public required string Slogan { get; set; }
         }
 
-        /// <summary>
-        /// A class representing the output of the feedback agent.
-        /// </summary>
         public sealed class FeedbackResult
         {
             [JsonPropertyName("comments")]
@@ -63,14 +66,7 @@ namespace AgentFramework.Sample.API.Controllers
             public string Actions { get; set; } = string.Empty;
         }
 
-        /// <summary>
-        /// A custom executor that uses an AI agent to generate slogans based on a given task.
-        /// Note that this executor has two message handlers:
-        /// 1. HandleAsync(string message): Handles the initial task to create a slogan.
-        /// 2. HandleAsync(Feedback message): Handles feedback to improve the slogan.
-        /// </summary>
-        internal sealed class SloganWriterExecutor
-            : ReflectingExecutor<SloganWriterExecutor>,
+        internal sealed class SloganWriterExecutor : ReflectingExecutor<SloganWriterExecutor>,
               IMessageHandler<string, SloganResult>,
               IMessageHandler<FeedbackResult, SloganResult>
         {
@@ -132,9 +128,9 @@ namespace AgentFramework.Sample.API.Controllers
             private readonly AIAgent _agent;
             private readonly AgentThread _thread;
 
-            public int MinimumRating { get; init; } = 6;
+            public int MinimumRating { get; init; } = 7;
 
-            public int MaxAttempts { get; init; } = 3;
+            public int MaxAttempts { get; init; } = 5;
 
             private int _attempts;
 

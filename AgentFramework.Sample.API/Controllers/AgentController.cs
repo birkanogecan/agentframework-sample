@@ -58,11 +58,7 @@ namespace AgentFramework.Sample.API.Controllers
                 Instructions = "Üretilen matematik sorusunun seviyesine göre vereceğin cevabın ne kadar detaylı olacağını tespit et, sonra cevap ver.",
                 ChatOptions = new ChatOptions
                 {
-                    Tools = [
-                AIFunctionFactory.Create(GetTypeOfAnswer)
-            ],
                     ModelId = "gpt-oss:20b"
-
                 }
             });
 
@@ -93,7 +89,7 @@ namespace AgentFramework.Sample.API.Controllers
 
         private AIAgent CustomAgentRunMiddleware(AIAgent agent)
         {
-           return agent;
+            return agent;
         }
 
         private List<ChatMessage> AggregatorHandler(IList<List<ChatMessage>> list)
@@ -106,11 +102,9 @@ namespace AgentFramework.Sample.API.Controllers
             return messages;
         }
 
-        async ValueTask<object?> CustomFunctionCallingMiddleware(
-    AIAgent agent,
-    FunctionInvocationContext context,
-    Func<FunctionInvocationContext, CancellationToken, ValueTask<object?>> next,
-    CancellationToken cancellationToken)
+        async ValueTask<object?> CustomFunctionCallingMiddleware(AIAgent agent, FunctionInvocationContext context,
+            Func<FunctionInvocationContext, CancellationToken, ValueTask<object?>> next,
+            CancellationToken cancellationToken)
         {
             Console.WriteLine($"Function Name: {context!.Function.Name}");
             var result = await next(context, cancellationToken);

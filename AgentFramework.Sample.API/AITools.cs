@@ -10,13 +10,6 @@ namespace AgentFramework.Sample.API
             string questionLEvel = Random.Shared.Next(1, 100) / 2 == 0 ? "İlkokul seviyesi" : "Ortaokul seviyesi";
             return questionLEvel;
         }
-
-        [Description("Üretilecek sorunun seviyesine göre, vereceğin cevabın ne kadar detaylı olacağını belirler")]
-        public static string GetTypeOfAnswer([Description("Sorunun zorluk seviyesi")]string questionLevel)
-        { 
-            string answerType = questionLevel == "İlkokul seviyesi" ? "Basit cevap ver" : "Detaylı cevap ver";
-            return answerType;
-        }
          
     }
 }
