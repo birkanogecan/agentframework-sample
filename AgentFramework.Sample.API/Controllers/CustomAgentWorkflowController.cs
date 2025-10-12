@@ -67,17 +67,12 @@ namespace AgentFramework.Sample.API.Controllers
         }
 
         internal sealed class SloganWriterExecutor : ReflectingExecutor<SloganWriterExecutor>,
-              IMessageHandler<string, SloganResult>,
-              IMessageHandler<FeedbackResult, SloganResult>
+              IMessageHandler<string>,
+              IMessageHandler<FeedbackResult>
         {
             private readonly AIAgent _agent;
             private readonly AgentThread _thread;
 
-            /// <summary>
-            /// Initializes a new instance of the <see cref="SloganWriterExecutor"/> class.
-            /// </summary>
-            /// <param name="id">A unique identifier for the executor.</param>
-            /// <param name="chatClient">The chat client to use for the AI agent.</param>
             public SloganWriterExecutor(string id, IChatClient chatClient) : base(id)
             {
                 ChatClientAgentOptions agentOptions = new(instructions: "You are a professional slogan writer. You will be given a task to create a slogan.")
@@ -93,16 +88,16 @@ namespace AgentFramework.Sample.API.Controllers
                 this._thread = this._agent.GetNewThread();
             }
 
-            public async ValueTask<SloganResult> HandleAsync(string message, IWorkflowContext context, CancellationToken cancellationToken = default)
+            public async ValueTask HandleAsync(string message, IWorkflowContext context, CancellationToken cancellationToken = default)
             {
                 var result = await this._agent.RunAsync(message, this._thread, cancellationToken: cancellationToken);
 
                 var sloganResult = JsonSerializer.Deserialize<SloganResult>(result.Text) ?? throw new InvalidOperationException("Failed to deserialize slogan result.");
 
-                return sloganResult;
+                await context.SendMessageAsync(sloganResult, cancellationToken: cancellationToken);
             }
 
-            public async ValueTask<SloganResult> HandleAsync(FeedbackResult message, IWorkflowContext context, CancellationToken cancellationToken = default)
+            public async ValueTask HandleAsync(FeedbackResult message, IWorkflowContext context, CancellationToken cancellationToken = default)
             {
                 var feedbackMessage = $"""
             Here is the feedback on your previous slogan:
@@ -116,13 +111,10 @@ namespace AgentFramework.Sample.API.Controllers
                 var result = await this._agent.RunAsync(feedbackMessage, this._thread, cancellationToken: cancellationToken);
                 var sloganResult = JsonSerializer.Deserialize<SloganResult>(result.Text) ?? throw new InvalidOperationException("Failed to deserialize slogan result.");
 
-                return sloganResult;
+                await context.SendMessageAsync(sloganResult, cancellationToken: cancellationToken);
             }
         }
 
-        /// <summary>
-        /// A custom executor that uses an AI agent to provide feedback on a slogan.
-        /// </summary>
         internal sealed class FeedbackExecutor : ReflectingExecutor<FeedbackExecutor>, IMessageHandler<SloganResult>
         {
             private readonly AIAgent _agent;
@@ -134,11 +126,6 @@ namespace AgentFramework.Sample.API.Controllers
 
             private int _attempts;
 
-            /// <summary>
-            /// Initializes a new instance of the <see cref="FeedbackExecutor"/> class.
-            /// </summary>
-            /// <param name="id">A unique identifier for the executor.</param>
-            /// <param name="chatClient">The chat client to use for the AI agent.</param>
             public FeedbackExecutor(string id, IChatClient chatClient) : base(id)
             {
                 ChatClientAgentOptions agentOptions = new(instructions: "You are a professional editor. You will be given a slogan and the task it is meant to accomplish.")
