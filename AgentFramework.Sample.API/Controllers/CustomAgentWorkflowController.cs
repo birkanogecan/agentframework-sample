@@ -3,6 +3,7 @@ using Microsoft.Agents.AI.Workflows;
 using Microsoft.Agents.AI.Workflows.Reflection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using static AgentFramework.Sample.API.Controllers.CustomAgentWorkflowController;
@@ -13,13 +14,20 @@ namespace AgentFramework.Sample.API.Controllers
     [Route("[controller]")]
     public class CustomAgentWorkflowController : Controller
     {
+        private readonly IConfiguration _configuration;
+
+        public CustomAgentWorkflowController(IConfiguration configuration)
+        {
+            _configuration = configuration;
+        }
+
         [HttpGet(Name = "StartWorkflow")]
         public async void GetAsycn()
         {
-            IChatClient chatClient = new OllamaChatClient(new Uri("http://localhost:11434/"));
+            IChatClient chatClient = new OllamaChatClient(new Uri(_configuration["AgentSettings:OllamaUri"]));
 
-            var sloganWriter = new SloganWriterExecutor("SloganWriter", chatClient);
-            var feedbackProvider = new FeedbackExecutor("FeedbackProvider", chatClient);
+            var sloganWriter = new SloganWriterExecutor("SloganWriter", chatClient, _configuration);
+            var feedbackProvider = new FeedbackExecutor("FeedbackProvider", chatClient, _configuration);
 
             var workflow = new WorkflowBuilder(sloganWriter)
                 .AddEdge(sloganWriter, feedbackProvider)//slogan ve feedbacki birbirine bağlar. slogan return ettıgı sonucu feedbacke gönderır.
@@ -27,7 +35,7 @@ namespace AgentFramework.Sample.API.Controllers
                 .WithOutputFrom(feedbackProvider)//workflowu bitirecek executoru belirler. yieldoutput methodu ile bitirir.
                 .Build();
 
-            var run = await InProcessExecution.RunAsync(workflow, "Create a slogan for a new electric SUV that is affordable and fun to drive.");
+            var run = await InProcessExecution.RunAsync(workflow, _configuration["AgentSettings:InitialPrompt"]);
 
             foreach (var output in run.OutgoingEvents)
             {
@@ -72,15 +80,20 @@ namespace AgentFramework.Sample.API.Controllers
         {
             private readonly AIAgent _agent;
             private readonly AgentThread _thread;
+            private readonly IConfiguration _config;
 
-            public SloganWriterExecutor(string id, IChatClient chatClient) : base(id)
+            public SloganWriterExecutor(string id, IChatClient chatClient, IConfiguration config) : base(id)
             {
-                ChatClientAgentOptions agentOptions = new(instructions: "You are a professional slogan writer. You will be given a task to create a slogan.")
+                _config = config;
+                string instructions = _config["AgentSettings:SloganWriterInstructions"];
+                string modelId = _config["AgentSettings:ModelId"];
+
+                ChatClientAgentOptions agentOptions = new(instructions: instructions)
                 {
                     ChatOptions = new()
                     {
                         ResponseFormat = ChatResponseFormat.ForJsonSchema<SloganResult>(),
-                        ModelId = "qwen3:30b-a3b"
+                        ModelId = modelId
                     }
                 };
 
@@ -99,14 +112,7 @@ namespace AgentFramework.Sample.API.Controllers
 
             public async ValueTask HandleAsync(FeedbackResult message, IWorkflowContext context, CancellationToken cancellationToken = default)
             {
-                var feedbackMessage = $"""
-            Here is the feedback on your previous slogan:
-            Comments: {message.Comments}
-            Rating: {message.Rating}
-            Suggested Actions: {message.Actions}
-
-            Please use this feedback to improve your slogan.
-            """;
+                var feedbackMessage = string.Format(_config["AgentSettings:FeedbackMessageTemplate"], message.Comments, message.Rating, message.Actions);
 
                 var result = await this._agent.RunAsync(feedbackMessage, this._thread, cancellationToken: cancellationToken);
                 var sloganResult = JsonSerializer.Deserialize<SloganResult>(result.Text) ?? throw new InvalidOperationException("Failed to deserialize slogan result.");
@@ -119,21 +125,28 @@ namespace AgentFramework.Sample.API.Controllers
         {
             private readonly AIAgent _agent;
             private readonly AgentThread _thread;
+            private readonly IConfiguration _config;
 
-            public int MinimumRating { get; init; } = 7;
+            public int MinimumRating { get; init; }
 
-            public int MaxAttempts { get; init; } = 5;
+            public int MaxAttempts { get; init; }
 
             private int _attempts;
 
-            public FeedbackExecutor(string id, IChatClient chatClient) : base(id)
+            public FeedbackExecutor(string id, IChatClient chatClient, IConfiguration config) : base(id)
             {
-                ChatClientAgentOptions agentOptions = new(instructions: "You are a professional editor. You will be given a slogan and the task it is meant to accomplish.")
+                _config = config;
+                string instructions = _config["AgentSettings:FeedbackInstructions"];
+                string modelId = _config["AgentSettings:ModelId"];
+                MinimumRating = int.Parse(_config["AgentSettings:MinimumRating"]);
+                MaxAttempts = int.Parse(_config["AgentSettings:MaxAttempts"]);
+
+                ChatClientAgentOptions agentOptions = new(instructions: instructions)
                 {
                     ChatOptions = new()
                     {
                         ResponseFormat = ChatResponseFormat.ForJsonSchema<FeedbackResult>(),
-                        ModelId = "qwen3:30b-a3b"
+                        ModelId = modelId
                     }
                 };
 
@@ -143,23 +156,20 @@ namespace AgentFramework.Sample.API.Controllers
 
             public async ValueTask HandleAsync(SloganResult message, IWorkflowContext context, CancellationToken cancellationToken = default)
             {
-                var sloganMessage = $"""
-            Slogan: {message.Slogan}
-            Please provide feedback on this slogan, including comments, a rating from 1 to 10, and suggested actions for improvement.
-            """;
+                var sloganMessage = string.Format(_config["AgentSettings:SloganMessageTemplate"], message.Slogan);
 
                 var response = await this._agent.RunAsync(sloganMessage, this._thread, cancellationToken: cancellationToken);
                 var feedback = JsonSerializer.Deserialize<FeedbackResult>(response.Text) ?? throw new InvalidOperationException("Failed to deserialize feedback.");
 
                 if (feedback.Rating >= this.MinimumRating)
                 {
-                    await context.YieldOutputAsync($"The following slogan was accepted:\n\n{message.Slogan}", cancellationToken);
+                    await context.YieldOutputAsync(string.Format(_config["AgentSettings:AcceptedOutputTemplate"], message.Slogan), cancellationToken);
                     return;
                 }
 
                 if (this._attempts >= this.MaxAttempts)
                 {
-                    await context.YieldOutputAsync($"The slogan was rejected after {this.MaxAttempts} attempts. Final slogan:\n\n{message.Slogan}", cancellationToken);
+                    await context.YieldOutputAsync(string.Format(_config["AgentSettings:RejectedOutputTemplate"], this.MaxAttempts, message.Slogan), cancellationToken);
                     return;
                 }
 
